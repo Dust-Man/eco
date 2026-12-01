@@ -75,3 +75,100 @@ export function texturaEspiga(color: string, semilla = 9): THREE.CanvasTexture {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
+
+/** Fronda ramificada (versión anterior de la maqueta): rama con sub-ramas y hojitas en las puntas. */
+export function texturaFrondaRamificada(col1: string, col2: string, semilla = 31): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext("2d")!;
+  const r = azar(semilla);
+  g.translate(64, 250);
+  g.lineCap = "round";
+  const rama = (largo: number, ang: number, w: number, nivel: number) => {
+    g.save();
+    g.rotate(ang);
+    g.strokeStyle = nivel ? col2 : "#4f6b2f";
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(0, -largo);
+    g.stroke();
+    if (nivel < 2) {
+      for (let t = 0.15; t < 1; t += nivel ? 0.16 : 0.09) {
+        g.save();
+        g.translate(0, -largo * t);
+        const s = (1 - t) * 0.55 + 0.15;
+        rama(largo * s * (nivel ? 0.5 : 0.62), 0.75, w * 0.6, nivel + 1);
+        rama(largo * s * (nivel ? 0.5 : 0.62), -0.75, w * 0.6, nivel + 1);
+        g.restore();
+      }
+    } else {
+      for (let t = 0; t < 1; t += 0.22) {
+        g.fillStyle = r() < 0.5 ? col1 : col2;
+        g.beginPath();
+        g.ellipse(0, -largo * t, 3.2, 5.5, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    g.restore();
+  };
+  rama(230, 0, 3, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Ramillete de hojitas de boj (para los arbustos). */
+export function texturaBoj(semilla = 41): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  const r = azar(semilla);
+  const tonos = ["#8cc63f", "#a6d64a", "#79b535", "#b8de5c"];
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + (r() - 0.5) * 0.4;
+    const rad = 28 + r() * 24;
+    const x = 64 + Math.cos(a) * rad;
+    const y = 64 + Math.sin(a) * rad;
+    g.strokeStyle = "#3f6b25";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(64, 64);
+    g.lineTo(x, y);
+    g.stroke();
+    g.fillStyle = tonos[Math.floor(r() * tonos.length)];
+    g.beginPath();
+    g.ellipse(x, y, 11, 7, a, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "rgba(255,255,255,.18)";
+    g.beginPath();
+    g.ellipse(x - 2, y - 2, 5, 2.5, a, 0, Math.PI * 2);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** Tira LED negra con contactos naranjas (textura). */
+export function texturaTiraLED(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 1024;
+  c.height = 32;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#101012";
+  g.fillRect(0, 0, 1024, 32);
+  for (let x = 0; x < 1024; x += 18.3) {
+    g.fillStyle = "#c87b3c";
+    g.fillRect(x + 1, 4, 3, 6);
+    g.fillRect(x + 1, 22, 3, 6);
+    g.fillStyle = "#5c5c60";
+    g.fillRect(x + 12, 13, 4, 6);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}

@@ -18,7 +18,7 @@ const LIMITE_POLAR = 0.45;
 /** Desplazamiento del encuadre (fracción del ancho/alto) según de qué lado está la tarjeta. */
 function offsetDeSeccion(i: number, movil: boolean): [number, number] {
   const s = SECCIONES[Math.min(SECCIONES.length - 1, Math.max(0, i))];
-  if (s.id === "plano") return [0, movil ? -0.1 : -0.11]; // el plano baja para dejar espacio al título
+  if (s.id === "portada") return [0, movil ? -0.12 : -0.08]; // la maqueta baja un poco para dejar espacio al título
   if (s.id === "recorrido") return [0, 0]; // a nivel de visitante el encuadre va centrado
   if (movil) return [0, s.lado === "centro" ? 0 : 0.12]; // modelo arriba, tarjeta abajo
   if (s.lado === "izquierda") return [-0.13, 0]; // tarjeta a la izquierda → modelo a la derecha
@@ -37,6 +37,7 @@ export function CameraRig() {
   const gl = useThree((s) => s.gl);
   const reducido = useSceneStore((s) => s.movimientoReducido);
   const seccionActiva = useSceneStore((s) => s.seccionActiva);
+  const reloj = useRef(0);
 
   const { curvaPos, curvaMira, tiempos } = useMemo(() => {
     const tomas = tomasDeCamara();
@@ -76,6 +77,7 @@ export function CameraRig() {
     let x0 = 0;
     let y0 = 0;
     const abajo = (e: PointerEvent) => {
+      if (useSceneStore.getState().explorar) return;
       if (!SECCIONES[useSceneStore.getState().seccionActiva]?.girable) return;
       arrastrando = true;
       x0 = e.clientX;
@@ -114,6 +116,14 @@ export function CameraRig() {
   }, [seccionActiva]);
 
   useFrame((_, delta) => {
+    // En el modo explorar manda OrbitControls; al salir, la cámara regresa amortiguada a su toma
+    if (useSceneStore.getState().explorar) {
+      if (camera.view?.enabled) {
+        camera.clearViewOffset();
+        offset.current = { x: 0, y: 0 };
+      }
+      return;
+    }
     const dt = Math.min(delta, 0.1);
     const c = reducido ? camaraReducida(scrollState.seccion, TOTAL_SECCIONES) : scrollState.camara;
     const u = uDeTiempos(c, tiempos);
@@ -132,6 +142,17 @@ export function CameraRig() {
     if (alejar > 1) objPos.current.sub(objMira.current).multiplyScalar(alejar).add(objMira.current);
     const fov = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(FOV_BASE / 2)) * Math.max(1, angosto)) / alejar)), FOV_BASE, 72);
     if (Math.abs(camera.fov - fov) > 0.01) camera.fov = fov;
+
+    // Portada: la maqueta gira despacio de un lado a otro mientras no se ha hecho scroll
+    if (!reducido && !CAPTURA) {
+      const peso = 1 - Math.min(1, Math.max(0, scrollState.seccion / 0.6));
+      if (peso > 0) {
+        const v = tmp.v.copy(objPos.current).sub(objMira.current);
+        v.applyAxisAngle(THREE.Object3D.DEFAULT_UP, Math.sin(reloj.current * 0.12) * 0.45 * peso);
+        objPos.current.copy(objMira.current).add(v);
+      }
+    }
+    reloj.current += dt;
 
     // Giro por arrastre: rota la posición alrededor del punto al que se mira
     const g = giro.current;

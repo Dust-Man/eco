@@ -17,6 +17,17 @@ interface SceneState {
   setModoNoche: (v: boolean) => void;
   setSistemaSeleccionado: (id: SistemaId | null) => void;
   setMovimientoReducido: (v: boolean) => void;
+  /** Modo libre "Explorar la maqueta": se pausa el recorrido por scroll y se usa la cámara orbital. */
+  explorar: boolean;
+  setExplorar: (v: boolean) => void;
+  /** Opciones dentro del modo explorar. */
+  explorarNoche: boolean;
+  explorarEtiquetas: boolean;
+  explorarAbierta: boolean;
+  setExplorarOpcion: (k: "explorarNoche" | "explorarEtiquetas" | "explorarAbierta", v: boolean) => void;
+  /** Etiqueta seleccionada en el modo explorar. */
+  pieza: string | null;
+  setPieza: (id: string | null) => void;
 }
 
 export const useSceneStore = create<SceneState>((set) => ({
@@ -32,4 +43,12 @@ export const useSceneStore = create<SceneState>((set) => ({
   setModoNoche: (v) => set({ modoNoche: v }),
   setSistemaSeleccionado: (id) => set({ sistemaSeleccionado: id }),
   setMovimientoReducido: (v) => set({ movimientoReducido: v }),
+  explorar: false,
+  setExplorar: (v) => set(v ? { explorar: true } : { explorar: false, pieza: null, explorarNoche: false, explorarAbierta: false }),
+  explorarNoche: false,
+  explorarEtiquetas: true,
+  explorarAbierta: false,
+  setExplorarOpcion: (k, v) => set({ [k]: v } as Partial<SceneState>),
+  pieza: null,
+  setPieza: (id) => set({ pieza: id }),
 }));

@@ -1,12 +1,12 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { CAJA, OBJETOS } from "../../config/maqueta";
+import { CAJA } from "../../config/maqueta";
 import { scrollState } from "../../scroll/scrollState";
 import { smoothstep } from "../../scroll/cameraMath";
 import { INTERIOR, azar, esGrava } from "../util";
 
-/** Piedritas instanciadas en relieve sobre la grava, más el pozo circular de piedras. */
+/** Piedritas instanciadas en relieve sobre la grava. */
 export function Piedritas({ cantidad }: { cantidad: number }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const { geometria, material, matrices, colores } = useMemo(() => {
@@ -50,16 +50,6 @@ export function Piedritas({ cantidad }: { cantidad: number }) {
       const z = (r() * 2 - 1) * (INTERIOR.z - 0.2);
       if (!esGrava(x, z)) continue;
       poner(x, z, 0.11 + r() * 0.1);
-    }
-    // Pozo circular: dos anillos de piedras más grandes
-    const { pos: pp, radio } = OBJETOS.pozo;
-    for (let anillo = 0; anillo < 3; anillo++) {
-      const n = 34 - anillo * 4;
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2 + anillo * 0.3;
-        const rad = radio - anillo * 0.12 + (r() - 0.5) * 0.25;
-        poner(pp[0] + Math.cos(a) * rad, pp[1] + Math.sin(a) * rad, 0.42 + r() * 0.15, CAJA.superficieY + anillo * 0.42);
-      }
     }
     return { geometria, material, matrices, colores };
   }, [cantidad]);

@@ -4,6 +4,7 @@ import { Sections } from "./components/Sections";
 import { ProgressNav } from "./components/ProgressNav";
 import { Loader } from "./components/Loader";
 import { AvisoGiro, FotoEscaneo } from "./components/Superposiciones";
+import { BotonExplorar, ExplorarUI } from "./components/ExplorarUI";
 import { FotoRespaldo, LimiteError, soportaWebGL } from "./components/WebGLFallback";
 import { useScrollTimeline } from "./scroll/useScrollTimeline";
 import { useSceneStore } from "./state/sceneStore";
@@ -25,6 +26,17 @@ export default function App() {
 
   useScrollTimeline(contenedor, reducido);
 
+  // Enlaces como /#datos (desde la página de tablas): el navegador no encuentra el ancla porque React
+  // pinta después de cargar, así que bajamos a mano cuando la escena ya está lista.
+  useEffect(() => {
+    if (!escenaLista) return;
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    const el = id ? document.getElementById(id) : null;
+    if (!el) return;
+    const raf = requestAnimationFrame(() => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY }));
+    return () => cancelAnimationFrame(raf);
+  }, [escenaLista]);
+
   return (
     <>
       <Loader escenaLista={escenaLista} />
@@ -37,8 +49,13 @@ export default function App() {
           <FotoRespaldo />
         )}
       </div>
+      <a className="marca-fija" href="#portada" aria-label="EcoMonitor, volver al inicio">
+        <img src="/marca/logo.png" alt="" width={120} height={37} />
+      </a>
       <FotoEscaneo />
       <AvisoGiro />
+      <BotonExplorar />
+      <ExplorarUI />
       <ProgressNav />
       <Sections ref={contenedor} />
     </>

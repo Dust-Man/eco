@@ -9,8 +9,8 @@ import { SECCIONES } from "../content/sections";
 import { MUESTRA } from "../data/muestra";
 import { scrollState } from "../scroll/scrollState";
 import { smoothstep } from "../scroll/cameraMath";
-import { Blueprint } from "./Blueprint";
 import { CameraRig } from "./CameraRig";
+import { ControlesExplorar, Etiquetas } from "./Explorar";
 import { Electronica } from "./Electronica";
 import { Lights } from "./Lights";
 import { ELEVACION, MdfBox } from "./MdfBox";
@@ -39,6 +39,7 @@ function NivelSuperior() {
       <Objetos refs={{ aqi, servo }} />
       <Vegetacion />
       <Efectos servo={servo} />
+      <Etiquetas />
     </group>
   );
 }
@@ -62,12 +63,12 @@ export function Experience({ onListo }: { onListo?: () => void }) {
       <fog attach="fog" args={[COLORES.fondo, 150, 340]} />
       <Suspense fallback={null}>
         <Lights />
-        <Blueprint />
         <MdfBox />
         <Electronica />
         <NivelSuperior />
       </Suspense>
       <CameraRig />
+      <ControlesExplorar />
       <AdaptiveDpr pixelated={false} />
       <EffectComposer multisampling={movil ? 0 : 4}>
         <N8AO aoRadius={2.5} distanceFalloff={1.2} intensity={2} halfRes />

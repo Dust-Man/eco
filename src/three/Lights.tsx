@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { scrollState } from "../scroll/scrollState";
 import { COLORES } from "../config/maqueta";
 import { smoothstep } from "../scroll/cameraMath";
+import { oscuridad } from "./util";
 
 /**
  * Iluminación que pasa de "plano técnico" (luz plana y fría) a "producto" (foco cálido,
@@ -18,18 +19,18 @@ export function Lights() {
   const relleno = useRef<THREE.DirectionalLight>(null);
   const luna = useRef<THREE.DirectionalLight>(null);
 
-  const fondoDia = new THREE.Color(COLORES.fondo);
+  const fondoDia = new THREE.Color("#0d1c14");
   const fondoNoche = new THREE.Color("#01040a");
   useFrame(({ scene }) => {
     const t = smoothstep(0, 1, scrollState.build.luz);
-    const n = smoothstep(0, 1, scrollState.build.noche);
-    if (foco.current) foco.current.intensity = 2.3 * t * (1 - 0.88 * n);
+    const n = oscuridad(scrollState.build.noche, scrollState.sistemas.luz ?? 0);
+    if (foco.current) foco.current.intensity = 5 * t * (1 - 0.88 * n);
     if (contra.current) contra.current.intensity = (0.2 + 2.2 * t) * (1 - 0.3 * n);
     if (tecnica.current) tecnica.current.intensity = 1.2 * (1 - t);
-    if (ambiente.current) ambiente.current.intensity = (0.9 - 0.5 * t) * (1 - 0.75 * n);
-    if (relleno.current) relleno.current.intensity = 0.9 * t * (1 - 0.9 * n);
+    if (ambiente.current) ambiente.current.intensity = (0.9 - 0.2 * t) * (1 - 0.75 * n);
+    if (relleno.current) relleno.current.intensity = 1.3 * t * (1 - 0.9 * n);
     if (luna.current) luna.current.intensity = 0.8 * n;
-    scene.environmentIntensity = (0.15 + 0.25 * t) * (1 - 0.7 * n);
+    scene.environmentIntensity = (0.15 + 0.7 * t) * (1 - 0.7 * n);
     if (scene.background instanceof THREE.Color) scene.background.copy(fondoDia).lerp(fondoNoche, n);
     if (scene.fog) scene.fog.color.copy(fondoDia).lerp(fondoNoche, n);
   });
@@ -68,6 +69,12 @@ export function Lights() {
         <Lightformer form="rect" intensity={1.4} color="#9cc0ff" position={[-5, 3, -5]} scale={[8, 2, 1]} target={[0, 0, 0]} />
         <Lightformer form="ring" intensity={0.8} color="#8fd14f" position={[0, 8, 0]} scale={4} target={[0, 0, 0]} />
       </Environment>
+
+      {/* Piso del escenario: recibe la sombra del foco y ancla la maqueta */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, -0.05, 0]} receiveShadow>
+        <circleGeometry args={[260, 64]} />
+        <meshStandardMaterial color="#0d1a12" roughness={0.95} metalness={0} />
+      </mesh>
 
       {/* Sombra de contacto bajo la caja */}
       <ContactShadows position={[0, -0.02, 0]} scale={110} far={14} blur={2.6} opacity={0.75} resolution={1024} color="#000000" />

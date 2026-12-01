@@ -67,3 +67,16 @@ export function cargarTextura(url: string, repetir = true): THREE.Texture {
   t.anisotropy = 8;
   return t;
 }
+
+/**
+ * Oscuridad de la escena: 1 en el modo noche y 0.85 mientras se lee el sistema de iluminación,
+ * para que las tiras LED se vean encenderse "al anochecer".
+ */
+export function oscuridad(noche: number, progresoLuz: number): number {
+  const s = (a: number, b: number, x: number) => {
+    const t = clamp01((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  };
+  const luz = s(0.04, 0.22, progresoLuz) * (1 - s(0.86, 1, progresoLuz));
+  return Math.max(s(0, 1, noche), 0.85 * luz);
+}

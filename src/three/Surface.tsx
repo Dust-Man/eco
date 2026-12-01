@@ -5,7 +5,12 @@ import { CAJA, CAMINO, COLORES } from "../config/maqueta";
 import { scrollState } from "../scroll/scrollState";
 import { smoothstep } from "../scroll/cameraMath";
 import { crearMaterialSuelo } from "./materials/suelo";
-import { cargarTextura, clamp01 } from "./util";
+import { cargarTextura, clamp01, oscuridad } from "./util";
+import { texturaTiraLED } from "./vegetacion/texturasHojas";
+
+const movil = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+/** Luces puntuales que bañan la grava de noche (solo escritorio). */
+const LUCES_CAMINO = [-20, 0, 20];
 
 const { ancho, fondo, grosor, nivelSuperiorY, superficieY } = CAJA;
 const interiorX = ancho - grosor * 2;
@@ -21,6 +26,8 @@ export function Surface() {
   const sueloRef = useRef<THREE.Mesh>(null);
   const tirasRef = useRef<THREE.Group>(null);
   const ledsRef = useRef<THREE.InstancedMesh>(null);
+  const lucesRef = useRef<(THREE.PointLight | null)[]>([]);
+  const mapaTira = useMemo(() => texturaTiraLED(), []);
 
   const espesorTierra = superficieY - nivelSuperiorY - grosor;
   const geoTierra = useMemo(() => new THREE.BoxGeometry(interiorX, espesorTierra, interiorZ).translate(0, espesorTierra / 2, 0), [espesorTierra]);
@@ -73,6 +80,11 @@ export function Surface() {
     const nLuz = smoothstep(0.12, 0.6, pLuz) * LEDS_POR_TIRA; // se encienden LED por LED
     const salidaLuz = 1 - smoothstep(0.85, 1, pLuz);
     const noche = smoothstep(0, 1, b.noche);
+    const oscuro = oscuridad(b.noche, pLuz);
+    const encendidas = Math.max(noche, smoothstep(0.3, 0.6, pLuz) * salidaLuz);
+    lucesRef.current.forEach((l) => {
+      if (l) l.intensity = oscuro * encendidas * 14;
+    });
     for (let i = 0; i < LEDS_POR_TIRA * 2; i++) {
       const k = i % LEDS_POR_TIRA;
       led.setMatrixAt(i, k < n ? matrices[i] : oculta);
@@ -102,7 +114,7 @@ export function Surface() {
           <group key={z}>
             <mesh position={[0, superficieY + 0.08, z]} castShadow receiveShadow>
               <boxGeometry args={[interiorX - 0.6, 0.16, 1.0]} />
-              <meshStandardMaterial color="#0d0d0f" roughness={0.4} metalness={0.1} />
+              <meshStandardMaterial color="#ffffff" map={mapaTira} roughness={0.4} metalness={0.1} />
             </mesh>
             {Array.from({ length: 12 }, (_, i) => (
               <mesh key={i} position={[-interiorX / 2 + 2.5 + i * ((interiorX - 5) / 11), superficieY + 0.17, z + 0.32]}>
@@ -113,6 +125,22 @@ export function Surface() {
           </group>
         ))}
       </group>
+      {!movil &&
+        [CAMINO.zAtras, CAMINO.zFrente].flatMap((z, j) =>
+          LUCES_CAMINO.map((x, i) => (
+            <pointLight
+              key={`${z}-${x}`}
+              ref={(el) => {
+                lucesRef.current[j * LUCES_CAMINO.length + i] = el;
+              }}
+              position={[x, superficieY + 2.5, z]}
+              color="#ffd59a"
+              intensity={0}
+              distance={22}
+              decay={1.6}
+            />
+          )),
+        )}
       <instancedMesh ref={ledsRef} args={[undefined, undefined, LEDS_POR_TIRA * 2]} material={matLed}>
         <boxGeometry args={[0.5, 0.14, 0.5]} />
       </instancedMesh>

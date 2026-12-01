@@ -11,8 +11,7 @@ gsap.registerPlugin(ScrollTrigger);
 /**
  * Conecta el scroll con la escena:
  *  1. Un ScrollTrigger global calcula en qué sección vamos (scrollState.seccion / camara).
- *  2. Líneas de tiempo con scrub, una por capítulo: construcción, foto → 3D, materiales y vida,
- *     vista explotada y modo noche.
+ *  2. Líneas de tiempo con scrub: foto real → 3D, vista explotada y modo noche.
  *  3. El progreso local de cada sistema alimenta sus micro-animaciones.
  *  4. Cada tarjeta entra y sale con fade + desplazamiento, coordinada con su sección.
  */
@@ -27,10 +26,6 @@ export function useScrollTimeline(contenedor: React.RefObject<HTMLElement | null
     const scrub = reducido ? true : 1;
 
     const ctx = gsap.context(() => {
-      // 0. Aparición del plano al cargar
-      if (reducido) b.plano = 1;
-      else gsap.to(b, { plano: 1, duration: 1.8, ease: "power2.out", delay: 0.2 });
-
       // 1. Progreso global → sección continua
       ScrollTrigger.create({
         trigger: root,
@@ -51,20 +46,6 @@ export function useScrollTimeline(contenedor: React.RefObject<HTMLElement | null
         },
       });
 
-      // 2a. Construcción: plano → muros → niveles → suelo → camino → LEDs → objetos impresos
-      gsap
-        .timeline({
-          defaults: { ease: "none" },
-          scrollTrigger: { trigger: secciones[0], start: "top top", endTrigger: sec("extrusion"), end: "45% top", scrub: reducido ? true : 1.2 },
-        })
-        .to(b, { muros: 1, duration: 0.42, ease: "power2.inOut" }, 0.05)
-        .to(b, { niveles: 1, duration: 0.28, ease: "power2.inOut" }, 0.28)
-        .to(b, { luz: 1, duration: 0.55, ease: "sine.inOut" }, 0.25)
-        .to(b, { suelo: 1, duration: 0.18, ease: "power2.out" }, 0.5)
-        .to(b, { camino: 1, duration: 0.18, ease: "power1.inOut" }, 0.64)
-        .to(b, { leds: 1, duration: 0.12 }, 0.76)
-        .to(b, { objetos: 1, duration: 0.14 }, 0.86);
-
       // 2b. Foto real a pantalla completa → línea de escaneo que revela el 3D
       const foto = document.querySelector<HTMLElement>("[data-foto-escaneo]");
       const imagen = foto?.querySelector<HTMLElement>("img");
@@ -78,12 +59,6 @@ export function useScrollTimeline(contenedor: React.RefObject<HTMLElement | null
           .fromTo(linea, { top: "0%", autoAlpha: 1 }, { top: "100%", duration: 0.55, ease: "none" }, "<")
           .to(foto, { autoAlpha: 0, duration: 0.08 });
       }
-
-      // 2c. Materiales y vida
-      gsap
-        .timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: sec("materiales"), start: "top 70%", end: "70% top", scrub } })
-        .fromTo(b, { materiales: 0 }, { materiales: 1, duration: 0.45, immediateRender: false }, 0)
-        .fromTo(b, { vegetacion: 0 }, { vegetacion: 1, duration: 0.6, immediateRender: false }, 0.25);
 
       // 2d. Vista explotada y regreso; modo noche
       gsap

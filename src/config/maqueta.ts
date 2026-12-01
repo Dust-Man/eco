@@ -47,12 +47,13 @@ export const SISTEMAS: Sistema[] = [
 
 /** Huellas de los objetos para el plano técnico. */
 export const OBJETOS = {
-  letrero: { pos: [13.5, -19.4] as const, ancho: 7, fondo: 1.2 },
-  bebedero: { pos: [24, 9.3] as const, lado: 8.4 },
+  letrero: { pos: [13.5, -19.4] as const, ancho: 15.2, fondo: 2.2 },
+  /** rot: la boquilla mira hacia el camino (−z). */
+  bebedero: { pos: [24, 9.3] as const, lado: 8.4, rot: Math.PI - 0.12 },
   fuego: { pos: [-22.5, 16.5] as const, ancho: 3.2, fondo: 2 },
-  pozo: { pos: [-15, 8] as const, radio: 2.5 },
-  disco: { pos: [3.6, 6] as const, radio: 1.5 },
-  tubo: { pos: [15, 4.6] as const, radio: 0.8 },
+  pozo: { pos: [-15, 8] as const, radio: 2.7 },
+  disco: { pos: [3.6, 6.2] as const, radio: 1.6 },
+  tubo: { pos: [15, 4.6] as const, radio: 1 },
   arbolFlores: { pos: [-2, -15] as const, radio: 4 },
   cipreses: [
     [-26, -18.5],

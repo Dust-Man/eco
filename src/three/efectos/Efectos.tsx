@@ -1,11 +1,12 @@
 import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
-import { Billboard } from "@react-three/drei";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { Billboard, Html } from "@react-three/drei";
 import * as THREE from "three";
 import { CAJA, CAMINO, OBJETOS } from "../../config/maqueta";
 import { scrollState } from "../../scroll/scrollState";
 import { smoothstep } from "../../scroll/cameraMath";
 import { azar } from "../util";
+import { useSceneStore } from "../../state/sceneStore";
 
 const Y = CAJA.superficieY;
 /** Cuánto está "activo" un sistema: sube al entrar a su sección y baja al salir. */
@@ -22,7 +23,7 @@ function AguaRiego() {
     const semillas = Array.from({ length: N }, () => ({ fase: r(), ang: r() * Math.PI * 2, vel: 0.7 + r() * 0.6 }));
     return { geo, semillas };
   }, []);
-  const origen = new THREE.Vector3(-12, Y + 0.35, -10.6);
+  const origen = new THREE.Vector3(-16.4, Y + 0.5, -9.8); // extremo de la manguera
   useFrame(({ clock }) => {
     const pts = ref.current;
     if (!pts) return;
@@ -78,7 +79,11 @@ function texturaFlama(): THREE.CanvasTexture {
 /** Alerta de fuego: flama, ondas sonoras del buzzer y destello naranja. */
 function Fuego() {
   const [fx, fz] = OBJETOS.fuego.pos;
+  // La flama vive dentro de la fogata (el pozo de piedras)
+  const [px, pz] = OBJETOS.pozo.pos;
   const flama = useRef<THREE.Mesh>(null);
+  const nucleo = useRef<THREE.Mesh>(null);
+  const brasas = useRef<THREE.MeshBasicMaterial>(null);
   const ondas = useRef<(THREE.Mesh | null)[]>([]);
   const luz = useRef<THREE.PointLight>(null);
   const matFlama = useMemo(
@@ -105,7 +110,12 @@ function Fuego() {
       const t = clock.elapsedTime;
       // parpadeo de la flama
       flama.current.scale.set(0.9 + Math.sin(t * 17) * 0.06, 0.85 + Math.sin(t * 11.3) * 0.12 + Math.sin(t * 23) * 0.05, 1);
+      if (nucleo.current) {
+        nucleo.current.visible = fuerza > 0.01;
+        nucleo.current.scale.set(0.85 + Math.sin(t * 19 + 1) * 0.08, 0.8 + Math.sin(t * 13.7 + 2) * 0.15, 1);
+      }
     }
+    if (brasas.current) brasas.current.color.setRGB(0.25 + fuerza * 3, 0.06 + fuerza * 0.9, 0.02 + fuerza * 0.2);
     const alarma = smoothstep(0.3, 0.4, p) * a;
     ondas.current.forEach((o, i) => {
       if (!o) return;
@@ -114,16 +124,24 @@ function Fuego() {
       (o.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.8 * alarma;
       o.visible = alarma > 0.01;
     });
-    if (luz.current) luz.current.intensity = alarma * (14 + Math.sin(clock.elapsedTime * 22) * 6) + fuerza * 6;
+    if (luz.current) luz.current.intensity = alarma * (10 + Math.sin(clock.elapsedTime * 22) * 4) + fuerza * (14 + Math.sin(clock.elapsedTime * 15) * 3);
   });
   return (
     <group>
-      <Billboard position={[fx - 2.2, Y, fz + 1.4]}>
-        <mesh ref={flama} position={[0, 2.2, 0]} material={matFlama}>
-          <planeGeometry args={[2.4, 4.6]} onUpdate={(g) => g.computeBoundingSphere()} />
+      {/* brasas en el fondo de la fogata */}
+      <mesh position={[px, Y + 0.62, pz]} rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[1.9, 24]} />
+        <meshBasicMaterial ref={brasas} color="#401008" toneMapped={false} />
+      </mesh>
+      <Billboard position={[px, Y + 0.5, pz]}>
+        <mesh ref={flama} position={[0, 3.4, 0]} material={matFlama} renderOrder={2}>
+          <planeGeometry args={[3.6, 7]} onUpdate={(g) => g.computeBoundingSphere()} />
+        </mesh>
+        <mesh ref={nucleo} position={[0, 2.2, 0.05]} material={matFlama} renderOrder={3}>
+          <planeGeometry args={[2, 4]} onUpdate={(g) => g.computeBoundingSphere()} />
         </mesh>
       </Billboard>
-      <Billboard position={[fx + 2.6, Y + 0.8, fz + 0.6]}>
+      <Billboard position={[fx - 1.8, Y + 3, fz + 0.3]}>
         {[0, 1, 2].map((i) => (
           <mesh
             key={i}
@@ -136,17 +154,25 @@ function Fuego() {
           </mesh>
         ))}
       </Billboard>
-      <pointLight ref={luz} position={[fx - 1, Y + 3, fz + 1]} color="#ff7a2a" distance={30} decay={1.2} intensity={0} />
+      <pointLight ref={luz} position={[px, Y + 4, pz]} color="#ff7a2a" distance={34} decay={1.2} intensity={0} />
     </group>
   );
 }
 
-/** Bebedero: un vaso se acerca, el servo gira y cae agua. */
+/**
+ * Bebedero interactivo: el agua sale solo cuando el vaso está frente al sensor infrarrojo.
+ * El vaso espera en el camino; se arrastra hacia el bebedero (o se toca para acercarlo/alejarlo).
+ */
 function AguaBebedero({ servo }: { servo: React.RefObject<THREE.Group | null> }) {
-  const { lado, pos } = OBJETOS.bebedero;
+  const { pos, rot } = OBJETOS.bebedero;
   const vaso = useRef<THREE.Group>(null);
   const chorro = useRef<THREE.Mesh>(null);
   const nivel = useRef<THREE.Mesh>(null);
+  const pista = useRef<HTMLDivElement>(null);
+  const controls = useThree((s) => s.controls) as { enabled: boolean } | null;
+  const estado = useRef({ t: 1, objetivo: 1, lleno: 0, giro: 0, arrastre: false, inicio: { x: 0, y: 0 }, movio: false });
+  const plano = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), -Y), []);
+  const golpe = useMemo(() => new THREE.Vector3(), []);
   const geos = useMemo(
     () => ({
       nivel: new THREE.CylinderGeometry(0.85, 0.74, 1.9, 24).translate(0, 0.95, 0),
@@ -154,49 +180,108 @@ function AguaBebedero({ servo }: { servo: React.RefObject<THREE.Group | null> })
     }),
     [],
   );
-  const xBoca = pos[0] - 1.2;
-  const zBoca = pos[1] + lado / 2 + 1.3;
-  useFrame(() => {
-    const p = scrollState.sistemas.bebedero ?? 0;
-    const a = activo(p);
-    const llega = smoothstep(0.1, 0.35, p);
-    if (vaso.current) {
-      vaso.current.position.set(xBoca, Y, zBoca + (1 - llega) * 9);
-      vaso.current.visible = a > 0.01;
+  // punta de la boquilla: local (−0.5, 5.2) girada con el bebedero, que mira hacia el camino
+  const xBoca = pos[0] + (-0.5 * Math.cos(rot) + 5.2 * Math.sin(rot));
+  const zBoca = pos[1] + (0.5 * Math.sin(rot) + 5.2 * Math.cos(rot));
+  const RECORRIDO = 9; // cm entre el camino y la boquilla
+
+  useFrame((_, delta) => {
+    const e = estado.current;
+    const explorando = useSceneStore.getState().explorar;
+    const a = explorando ? 1 : activo(scrollState.sistemas.bebedero ?? 0);
+    const visible = a > 0.01;
+    // fuera de la sección, el vaso regresa al camino y se vacía
+    if (!visible) {
+      e.t = e.objetivo = 1;
+      e.lleno = 0;
     }
-    const gira = smoothstep(0.35, 0.45, p) * (1 - smoothstep(0.8, 0.88, p));
-    if (servo.current) servo.current.rotation.z = -gira * Math.PI * 0.5;
-    const cae = smoothstep(0.42, 0.48, p) * (1 - smoothstep(0.75, 0.8, p)) * a;
+    if (!e.arrastre) {
+      const k = scrollState.movimientoReducido ? 1 : Math.min(1, delta * 4);
+      e.t += (e.objetivo - e.t) * k;
+    }
+    const cerca = e.t < 0.08;
+    // el sensor infrarrojo detecta el vaso → el servo abre → sale agua mientras siga ahí
+    e.giro += ((cerca ? 1 : 0) - e.giro) * Math.min(1, delta * 6);
+    if (cerca && e.giro > 0.7) e.lleno = Math.min(1, e.lleno + delta * 0.3);
+    if (e.t > 0.6) e.lleno = 0;
+    if (vaso.current) {
+      vaso.current.position.set(xBoca, Y, zBoca - e.t * RECORRIDO);
+      vaso.current.visible = visible;
+    }
+    if (servo.current) servo.current.rotation.z = -e.giro * Math.PI * 0.5;
+    const cae = cerca && e.lleno < 1 ? smoothstep(0.6, 0.9, e.giro) : 0;
     if (chorro.current) {
-      chorro.current.visible = cae > 0.01;
+      chorro.current.visible = cae > 0.01 && visible;
       chorro.current.scale.set(1, Math.max(0.001, cae), 1);
     }
     if (nivel.current) {
-      const n = smoothstep(0.45, 0.78, p);
-      nivel.current.scale.y = Math.max(0.001, n);
-      nivel.current.visible = n > 0.01 && a > 0.01;
+      nivel.current.scale.y = Math.max(0.001, e.lleno);
+      nivel.current.visible = e.lleno > 0.01;
+    }
+    if (pista.current) {
+      pista.current.style.opacity = visible ? "1" : "0";
+      pista.current.textContent = e.lleno >= 1 ? "¡Listo! Una botella de plástico menos" : cerca ? "El sensor detectó el vaso…" : "Arrastra el vaso hacia el bebedero";
     }
   });
+
+  const mover = (ev: ThreeEvent<PointerEvent>) => {
+    const e = estado.current;
+    if (!e.arrastre) return;
+    ev.stopPropagation();
+    if (Math.hypot(ev.clientX - e.inicio.x, ev.clientY - e.inicio.y) > 6) e.movio = true;
+    if (ev.ray.intersectPlane(plano, golpe)) e.t = THREE.MathUtils.clamp((zBoca - golpe.z) / RECORRIDO, 0, 1);
+  };
+  const soltar = (ev: ThreeEvent<PointerEvent>) => {
+    const e = estado.current;
+    if (!e.arrastre) return;
+    ev.stopPropagation();
+    e.arrastre = false;
+    (ev.target as Element | null)?.releasePointerCapture?.(ev.pointerId);
+    if (controls) controls.enabled = true;
+    // un toque sin arrastrar acerca o aleja el vaso; al soltar cerca, se acomoda solo frente al sensor
+    if (!e.movio) e.objetivo = e.t > 0.5 ? 0 : 1;
+    else e.objetivo = e.t < 0.2 ? 0 : e.t;
+  };
+
   return (
     <group>
-      <group ref={vaso}>
+      <group
+        ref={vaso}
+        onPointerDown={(ev) => {
+          ev.stopPropagation();
+          const e = estado.current;
+          e.arrastre = true;
+          e.movio = false;
+          e.inicio = { x: ev.clientX, y: ev.clientY };
+          (ev.target as Element | null)?.setPointerCapture?.(ev.pointerId);
+          if (controls) controls.enabled = false;
+        }}
+        onPointerMove={mover}
+        onPointerUp={soltar}
+        onPointerCancel={soltar}
+        onPointerOver={() => (document.body.style.cursor = "grab")}
+        onPointerOut={() => (document.body.style.cursor = "")}
+      >
         <mesh position={[0, 1.2, 0]}>
           <cylinderGeometry args={[0.95, 0.75, 2.4, 32, 1, true]} />
           <meshPhysicalMaterial color="#ffffff" roughness={0.1} transparent opacity={0.35} side={THREE.DoubleSide} depthWrite={false} />
+        </mesh>
+        {/* zona de agarre más grande que el vaso, invisible */}
+        <mesh position={[0, 1.4, 0]}>
+          <cylinderGeometry args={[1.8, 1.8, 3.2, 12]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
         </mesh>
         <mesh ref={nivel} position={[0, 0.05, 0]}>
           <primitive object={geos.nivel} attach="geometry" />
           <meshStandardMaterial color="#5fb8ff" transparent opacity={0.6} roughness={0.05} />
         </mesh>
+        <Html position={[0, 3.4, 0]} center zIndexRange={[6, 0]} style={{ pointerEvents: "none" }}>
+          <div ref={pista} className="pista-vaso" />
+        </Html>
       </group>
-      <mesh ref={chorro} position={[xBoca, Y + 3.0, zBoca]}>
+      <mesh ref={chorro} position={[xBoca, Y + 3.15, zBoca]}>
         <primitive object={geos.chorro} attach="geometry" />
         <meshStandardMaterial color="#8fd3ff" transparent opacity={0.7} roughness={0.05} emissive="#2a6fa0" emissiveIntensity={0.4} />
-      </mesh>
-      {/* boquilla */}
-      <mesh position={[xBoca, Y + 3.1, zBoca - 0.6]} rotation-x={Math.PI / 2}>
-        <cylinderGeometry args={[0.18, 0.18, 1.6, 12]} />
-        <meshStandardMaterial color="#d8d8d8" metalness={0.8} roughness={0.3} />
       </mesh>
     </group>
   );
